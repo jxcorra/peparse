@@ -1,0 +1,17 @@
+rules:
+  - id: gr-002
+    languages: [go]
+    severity: ERROR
+    message: >-
+      GR-002: a remote response body MUST be wrapped in io.LimitReader before
+      it is tokenized or read. An unbounded body lets one remote server
+      exhaust the process's memory or keep a worker busy indefinitely.
+    metadata:
+      guardrail: GR-002
+    pattern-either:
+      - pattern: html.NewTokenizer($R.Body)
+      - pattern: html.NewTokenizerFragment($R.Body, ...)
+      - pattern: html.Parse($R.Body)
+      - pattern: io.ReadAll($R.Body)
+      - pattern: ioutil.ReadAll($R.Body)
+      - pattern: io.Copy($W, $R.Body)

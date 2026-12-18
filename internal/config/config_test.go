@@ -151,3 +151,14 @@ func TestParseConfigurationNoParse(t *testing.T) {
 		t.Error("parse is required in configuration")
 	}
 }
+
+func TestParseConfigurationUrlSchemeNotAllowed(t *testing.T) {
+	for _, url := range []string{"file:///etc/passwd", "ftp://somesite1.com/", "somesite1.com", "http://"} {
+		inputConfigData := `{"resources": [{"url": "` + url + `", "search": []}]}`
+
+		_, err := config.ParseConfiguration([]byte(inputConfigData))
+		if err == nil {
+			t.Errorf("url %s must be rejected", url)
+		}
+	}
+}

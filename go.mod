@@ -1,5 +1,5 @@
 module github.com/jxcorra/peparse
 
-go 1.18
+go 1.26.12
 
-require golang.org/x/net v0.0.0-20220809184613-07c6da5e1ced
+require golang.org/x/net v0.64.0

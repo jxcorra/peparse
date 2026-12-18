@@ -1,0 +1,20 @@
+rules:
+  - id: gr-001
+    languages: [go]
+    severity: ERROR
+    message: >-
+      GR-001: every outbound HTTP request MUST be made through an http.Client
+      constructed with an explicit Timeout. The package-level helpers and
+      http.DefaultClient have no timeout, so one stalled server parks a worker
+      forever.
+    metadata:
+      guardrail: GR-001
+    pattern-either:
+      - pattern: http.Get(...)
+      - pattern: http.Head(...)
+      - pattern: http.Post(...)
+      - pattern: http.PostForm(...)
+      - pattern: http.DefaultClient
+      - patterns:
+          - pattern: http.Client{...}
+          - pattern-not: "http.Client{..., Timeout: $T, ...}"

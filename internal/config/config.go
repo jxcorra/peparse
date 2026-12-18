@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 
 	common "github.com/jxcorra/peparse/internal/common"
@@ -12,6 +13,11 @@ func checkMandatoryFields(resources *common.Resources) error {
 	for _, resource := range resources.Resources {
 		if resource.Url == "" {
 			return fmt.Errorf("no resource url")
+		}
+
+		parsed, err := url.Parse(resource.Url)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+			return fmt.Errorf("resource url must be http or https")
 		}
 
 		for _, search := range resource.Search {
