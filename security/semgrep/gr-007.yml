@@ -1,0 +1,22 @@
+rules:
+  - id: gr-007
+    languages: [yaml]
+    severity: ERROR
+    message: >-
+      GR-007: every workflow MUST declare a top-level `permissions:` block.
+      Without one the job token gets the repository default, which may be
+      read-write on every scope.
+    metadata:
+      guardrail: GR-007
+    paths:
+      include:
+        - "/.github/workflows/**"
+        - "gr-007.test.yaml"
+    patterns:
+      - pattern-inside: |
+          on: ...
+          ...
+      - pattern-not-inside: |
+          permissions: ...
+          ...
+      - pattern: "jobs: ..."

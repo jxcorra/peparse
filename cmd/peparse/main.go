@@ -27,11 +27,15 @@ func main() {
 
 	flag.Parse()
 
+	if period <= 0 || numOfWorkers <= 0 {
+		panic("period and workers must be greater than zero")
+	}
+
 	file, err := os.Open(configuration)
 	if err != nil {
 		panic(fmt.Errorf("no such file %s", configuration))
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	configData, err := io.ReadAll(file)
 	if err != nil {

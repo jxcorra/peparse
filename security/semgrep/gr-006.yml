@@ -1,0 +1,21 @@
+rules:
+  - id: gr-006
+    languages: [yaml]
+    severity: ERROR
+    message: >-
+      GR-006: every action not published under the `actions/` organisation
+      MUST be pinned to a full 40-character commit SHA. A tag or branch
+      (`$USES`) can be repointed by whoever controls that repository, and the
+      new code runs with this workflow's token.
+    metadata:
+      guardrail: GR-006
+    paths:
+      include:
+        - "/.github/workflows/**"
+        - "/.github/actions/**"
+        - "gr-006.test.yaml"
+    patterns:
+      - pattern: "uses: $USES"
+      - metavariable-regex:
+          metavariable: $USES
+          regex: ^(?!\./)(?!actions/)(?!.*@[0-9a-f]{40}$).+$

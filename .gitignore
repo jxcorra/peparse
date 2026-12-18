@@ -7,3 +7,6 @@ cmd/peparse/configuration.json
 
 # coverage
 coverage.out
+
+# choky scan reports
+.choky/

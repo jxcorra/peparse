@@ -1,9 +1,15 @@
 package worker
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
+	"net/url"
+	"os"
 	"sync"
+	"syscall"
 	"time"
 
 	"golang.org/x/net/html"
@@ -11,6 +17,68 @@ import (
 	common "github.com/jxcorra/peparse/internal/common"
 	parse "github.com/jxcorra/peparse/internal/parse"
 )
+
+const maxBodyBytes = 10 << 20
+
+const maxRedirects = 5
+
+// client refuses internal addresses at dial time, so the check also covers
+// redirects and DNS answers.
+var client = &http.Client{
+	Timeout: 15 * time.Second,
+	Transport: &http.Transport{
+		DialContext: (&net.Dialer{Timeout: 10 * time.Second, Control: refuseInternal}).DialContext,
+	},
+	CheckRedirect: func(_ *http.Request, via []*http.Request) error {
+		if len(via) >= maxRedirects {
+			return errors.New("too many redirects")
+		}
+		return nil
+	},
+}
+
+func refuseInternal(_, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	ip := net.ParseIP(host)
+	if ip == nil || !ip.IsGlobalUnicast() || ip.IsPrivate() {
+		return fmt.Errorf("refusing to connect to internal address %s", host)
+	}
+	for _, network := range nonPublicNetworks {
+		if network.Contains(ip) {
+			return fmt.Errorf("refusing to connect to internal address %s", host)
+		}
+	}
+	return nil
+}
+
+// nonPublicNetworks are ranges net.IP does not classify: "this network",
+// carrier-grade NAT, benchmarking and NAT64.
+var nonPublicNetworks = parseNetworks("0.0.0.0/8", "100.64.0.0/10", "198.18.0.0/15", "64:ff9b::/96")
+
+func parseNetworks(cidrs ...string) []*net.IPNet {
+	networks := make([]*net.IPNet, 0, len(cidrs))
+	for _, cidr := range cidrs {
+		_, network, err := net.ParseCIDR(cidr)
+		if err != nil {
+			panic(err)
+		}
+		networks = append(networks, network)
+	}
+	return networks
+}
+
+// hostOf returns only the host of a configured url, so that credentials or
+// tokens embedded in it never reach the diagnostics.
+func hostOf(rawURL string) string {
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return "invalid url"
+	}
+	return parsed.Host
+}
 
 func RunPeriodicTask(parameters common.Parameters) {
 	for i := 0; i < parameters.NumOfWorkers; i++ {
@@ -48,18 +116,31 @@ func worker(resources chan common.ResourceConfig, output chan common.Parsed, wg 
 			if !more {
 				return
 			}
-			response, err := http.Get(resource.Url)
+			response, err := client.Get(resource.Url)
 			if err != nil {
-				fmt.Printf("cannot get %s", resource.Url)
+				var urlErr *url.Error
+				if errors.As(err, &urlErr) {
+					err = urlErr.Err
+				}
+				fmt.Fprintf(os.Stderr, "cannot get %s: %s\n", hostOf(resource.Url), err.Error())
+				continue
+			}
+			if response.StatusCode < 200 || response.StatusCode > 299 {
+				_ = response.Body.Close()
+				fmt.Fprintf(os.Stderr, "%s: status %d\n", hostOf(resource.Url), response.StatusCode)
 				continue
 			}
 
-			tokenizer := html.NewTokenizer(response.Body)
-			data, err := parse.ParsePage(tokenizer, &resource.Search)
-			response.Body.Close()
+			body := io.LimitReader(response.Body, maxBodyBytes+1).(*io.LimitedReader)
+			data, err := parse.ParsePage(html.NewTokenizer(body), &resource.Search)
+			_ = response.Body.Close()
 
 			if err != nil {
-				fmt.Printf("%s %s", resource.Url, err.Error())
+				fmt.Fprintf(os.Stderr, "%s: %s\n", hostOf(resource.Url), err.Error())
+				continue
+			}
+			if body.N == 0 {
+				fmt.Fprintf(os.Stderr, "%s: page is larger than %d bytes\n", hostOf(resource.Url), maxBodyBytes)
 				continue
 			}
 
@@ -82,7 +163,8 @@ func printer(output chan common.Parsed, wg *sync.WaitGroup, communication *commo
 			}
 			serialized, err := parse.Serialize(&message)
 			if err != nil {
-				fmt.Println(fmt.Errorf(err.Error()))
+				fmt.Fprintln(os.Stderr, err.Error())
+				continue
 			}
 			fmt.Println(serialized)
 		case printerDone := <-communication.PrinterDone:

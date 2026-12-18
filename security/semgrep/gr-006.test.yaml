@@ -1,0 +1,16 @@
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # ok: gr-006
+      - uses: actions/checkout@v3
+      # ok: gr-006
+      - uses: ./.github/actions/local
+      # ok: gr-006
+      - uses: golangci/golangci-lint-action@3a919529898de77ec3da873e3063ca4b10e7f5cc
+      # ruleid: gr-006
+      - uses: tj-actions/coverage-badge-go@v2
+      # ruleid: gr-006
+      - uses: ad-m/github-push-action@master
+      # ruleid: gr-006
+      - uses: golangci/golangci-lint-action@3a91952
