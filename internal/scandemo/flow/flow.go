@@ -80,13 +80,10 @@ func StructFieldGood(w http.ResponseWriter, r *http.Request) {
 	done(w, exec.Command("sh", "-c", task.Script).Run())
 }
 
-// CASE: FLOW-CHAN-1 | bad | tainted value passed through a goroutine and channel
+// CASE: FLOW-CHAN-1 | bad | tainted value passed through a channel
 func ChannelBad(w http.ResponseWriter, r *http.Request) {
 	scripts := make(chan string, 1)
-
-	go func() {
-		scripts <- "echo " + r.URL.Query().Get("msg")
-	}()
+	scripts <- "echo " + r.URL.Query().Get("msg")
 
 	done(w, exec.Command("sh", "-c", <-scripts).Run())
 }

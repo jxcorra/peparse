@@ -18,7 +18,7 @@ var (
 	errBounds = errors.New("value out of bounds")
 )
 
-// CASE: BIN-ALLOC-1 | bad | allocation size read from the file header
+// CASE: BIN-ALLOC-1 | bad | allocation size decoded from the file header
 func AllocSizeBad(path string) ([]byte, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -29,7 +29,9 @@ func AllocSizeBad(path string) ([]byte, error) {
 		return nil, errShort
 	}
 
-	section := make([]byte, binary.LittleEndian.Uint32(data))
+	size := int(data[0]) | int(data[1])<<8 | int(data[2])<<16 | int(data[3])<<24
+
+	section := make([]byte, size)
 	copy(section, data[4:])
 
 	return section, nil
@@ -46,7 +48,7 @@ func AllocSizeGood(path string) ([]byte, error) {
 		return nil, errShort
 	}
 
-	size := binary.LittleEndian.Uint32(data)
+	size := int(data[0]) | int(data[1])<<8 | int(data[2])<<16 | int(data[3])<<24
 	if size > maxSectionSize {
 		return nil, errBounds
 	}
